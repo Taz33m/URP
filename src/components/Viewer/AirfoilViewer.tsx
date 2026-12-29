@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { CGNSData } from '../../services/cgnsProcessor';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import styled from 'styled-components';
@@ -93,20 +94,7 @@ const ColorSchemeOption = styled.option`
 `;
 
 interface AirfoilViewerProps {
-  data: {
-    mesh: {
-      vertices: number[][];
-      elements: number[][];
-    };
-    solutions: {
-      [fieldName: string]: Float32Array;
-    }[];
-    stats: {
-      n_points: number;
-      n_faces: number;
-      bounds: number[];
-    };
-  };
+  data: CGNSData;
 }
 
 interface ViewerSettings {
@@ -119,7 +107,9 @@ interface ViewerSettings {
 
 const AirfoilViewer: React.FC<AirfoilViewerProps> = ({ data }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [activeField, setActiveField] = useState<keyof typeof simulationData>('pressure');
+  const fields = data.solutions.flatMap(solution => Object.keys(solution));
+  const [selectedField, setSelectedField] = useState('');
+  const activeField = fields.includes(selectedField) ? selectedField : fields[0] ?? '';
   const [settings, setSettings] = useState<ViewerSettings>({
     showGrid: true,
     showAxes: true,
@@ -227,7 +217,7 @@ const AirfoilViewer: React.FC<AirfoilViewerProps> = ({ data }) => {
 
   // Color mapping functions
   const getColorMap = (value: number, min: number, max: number) => {
-    const normalized = (value - min) / (max - min);
+    const normalized = max === min ? 0.5 : (value - min) / (max - min);
     
     switch (settings.colorScheme) {
       case 'thermal':
@@ -272,7 +262,7 @@ const AirfoilViewer: React.FC<AirfoilViewerProps> = ({ data }) => {
       side: THREE.DoubleSide,
       flatShading: false,
       shininess: 50,
-      vertexColors: true
+      vertexColors: false
     });
 
     // Create mesh
@@ -317,22 +307,16 @@ const AirfoilViewer: React.FC<AirfoilViewerProps> = ({ data }) => {
       return;
     }
 
-    const solution = data.solutions.find(sol => Object.keys(sol)[0] === activeField);
-    if (!solution) {
-      console.log('No solution found for field:', activeField);
-      return;
-    }
+    const values = data.solutions.find(sol => Object.hasOwn(sol, activeField))?.[activeField];
+    if (!values?.length || values.length !== data.mesh.vertices.length) return;
 
-    const values = solution[activeField];
     const colors = new Float32Array(values.length * 3);
-    const minVal = solution.min;
-    const maxVal = solution.max;
-
-    console.log(`Updating colors for field ${activeField}:`, {
-      min: minVal,
-      max: maxVal,
-      points: values.length
-    });
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (const value of values) {
+      minVal = Math.min(minVal, value);
+      maxVal = Math.max(maxVal, value);
+    }
 
     for (let i = 0; i < values.length; i++) {
       const color = getColorMap(values[i], minVal, maxVal);
@@ -347,21 +331,17 @@ const AirfoilViewer: React.FC<AirfoilViewerProps> = ({ data }) => {
     const material = mesh.material as THREE.MeshPhongMaterial;
     material.vertexColors = true;
     material.needsUpdate = true;
-    material.vertexColors = true;
-    material.needsUpdate = true;
-  }, [simulationData, activeField, mesh, settings.colorScheme]);
+  }, [data, activeField, mesh, settings.colorScheme]);
 
   // Animation loop
   useEffect(() => {
     if (!renderer || !scene || !camera || !controls) return;
 
-    const animate = () => {
-      requestAnimationFrame(animate);
+    renderer.setAnimationLoop(() => {
       controls.update();
       renderer.render(scene, camera);
-    };
-
-    animate();
+    });
+    return () => renderer.setAnimationLoop(null);
   }, [renderer, scene, camera, controls]);
 
   return (
@@ -372,10 +352,12 @@ const AirfoilViewer: React.FC<AirfoilViewerProps> = ({ data }) => {
         <ControlGroup>
           <Label>Data Field</Label>
           <Select 
-            value={activeField} 
-            onChange={(e) => setActiveField(e.target.value as keyof typeof simulationData)}
+            value={activeField}
+            disabled={fields.length === 0}
+            onChange={(e) => setSelectedField(e.target.value)}
           >
-            {Object.keys(simulationData).map((field) => (
+            {fields.length === 0 && <option value="">No scalar fields</option>}
+            {fields.map((field) => (
               <option key={field} value={field}>
                 {field.charAt(0).toUpperCase() + field.slice(1)}
               </option>

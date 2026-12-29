@@ -1,85 +1,110 @@
-# URP: CGNS Airfoil Visualization and ParaView Evidence
+# URP · Airfoil mesh inspector
 
-URP is a scientific visualization project from an RPI Undergraduate Research Project with [Dr. Shaowu Pan](https://faculty.rpi.edu/shaowu-pan), focused on inspecting a NACA 0012 airfoil CGNS dataset through a FastAPI/PyVista backend, a React/Three.js viewer, and reproducible ParaView evidence artifacts.
+[**Open the inspector**](https://taz33m.github.io/URP/)  ·  [See a folded cell](https://taz33m.github.io/URP/#fold)  ·  [Bring your own grid](docs/grid-input.md)  ·  [Check the numbers](docs/verification.md)
 
-## Reviewer Path
+A mesh cell can have positive area and still fold over at one corner. Inspect all **57,344 cells** of a NACA 0012 airfoil section, find a suspect cell by index and export its measurements. The browser does the work locally.
 
-Start with `paraview-cfd-visualization-pack/README.md`, inspect the rendered outputs in `paraview-cfd-visualization-pack/outputs`, then open `paraview-cfd-visualization-pack/states/airfoil_pipeline.pvsm` in ParaView. For the original CGNS evidence, open `public/data/n0012_449-129.cgns` and compare it with `evidence/paraview/urp-cgns-airfoil-mesh.png`.
+[![The NACA 0012 mesh colored by cell area, with cell 303, 56 selected in the physical view and the index map](docs/mesh.png)](https://taz33m.github.io/URP/)
 
-## Evidence Tiers
+## Change one corner
 
-**Primary ParaView evidence:** native CGNS reader workflow, ParaView `.pvsm` state files, generated screenshots, and inspection logs.
+Open [cell (303, 56)](https://taz33m.github.io/URP/#fold). The dashed lines trace the original corner. Switch between **Original** and **Fold one cell** to compare the same spot.
 
-**Created flow-field evidence:** a synthetic CFD-style wake dataset in VTK ImageData format for vector/scalar visualization workflow review. This is not claimed as solver output.
+| Measurement | Original grid | Edited copy |
+| --- | ---: | ---: |
+| Folded cells | 0 | 1 |
+| Area at (303, 56) | 1.1085 × 10⁻⁴ | 3.6579 × 10⁻⁵ |
+| Minimum scaled Jacobian there | 0.999999 | −0.373931 |
 
-**Web visualization evidence:** React/Three.js and FastAPI/PyVista code for loading, extracting, and rendering CGNS mesh data in a browser.
+The edit moves one vertex 67% of the way toward the opposite corner. The area stays positive while one corner changes orientation. The original CGNS file stays untouched.
 
-## Included Evidence
+[![A red folded cell with the original corner marked by dashed lines](docs/fold.png)](https://taz33m.github.io/URP/#fold)
 
-### CFD Flow Visualization Pack
+## Inspect your grid
 
-The dedicated application-ready project lives in `paraview-cfd-visualization-pack/`.
+1. Choose **Open grid** or drop a [2D ASCII PLOT3D file](docs/grid-input.md) onto the inspector. Use one block with up to 500,000 nodes and 32 MiB. For a planar or uniformly extruded CGNS zone, [convert it locally](docs/grid-input.md#convert-a-cgns-mesh-locally).
+2. Color by area, scaled Jacobian or edge ratio. Use **Min** and **Max** to visit extremes. Red marks folded, degenerate or reversed cells.
+3. Enter one-based **i** and **j** indices or click the index map. Even a wall cell thinner than one pixel has an address there.
+4. **Export CSV** saves every cell in the active grid. Selected files stay in the browser. The app has no upload endpoint.
 
-| Artifact | Purpose |
-| --- | --- |
-| `paraview-cfd-visualization-pack/data/airfoil_flow_field.vti` | Synthetic CFD-style airfoil vector/scalar field |
-| `paraview-cfd-visualization-pack/data/airfoil_body.vtp` | ParaView-readable airfoil body geometry |
-| `paraview-cfd-visualization-pack/states/airfoil_pipeline.pvsm` | Reproducible ParaView pipeline state |
-| `paraview-cfd-visualization-pack/scripts/generate_visuals.py` | `pvpython` automation for data, screenshots, state, and MP4 |
-| `paraview-cfd-visualization-pack/outputs/01_pressure_field.png` | Pressure coefficient view |
-| `paraview-cfd-visualization-pack/outputs/02_velocity_streamlines.png` | Streamline view |
-| `paraview-cfd-visualization-pack/outputs/03_slice_plane_velocity.png` | Slice/clip velocity view |
-| `paraview-cfd-visualization-pack/outputs/04_wake_vorticity.png` | Wake/vorticity view |
-| `paraview-cfd-visualization-pack/outputs/airfoil_flow_animation.mp4` | 20-second camera animation |
+A large edge ratio alone does not establish a defect. The longest edge in one regular cell here is nearly 30 million times its shortest. The checks cover local planar geometry. They cannot rule out distant overlaps, assess a 3D volume or predict solver accuracy.
 
-### Original URP CGNS Evidence
+## Run locally or in a pipeline
 
-| Artifact | Purpose |
-| --- | --- |
-| `public/data/n0012_449-129.cgns` | Checked-in NACA 0012 CGNS airfoil dataset |
-| `evidence/paraview/airfoil-cgns-inspection.txt` | ParaView reader and VTK object-tree inspection |
-| `evidence/paraview/urp-cgns-airfoil-mesh.pvsm` | ParaView state for the CGNS mesh render |
-| `evidence/paraview/urp-cgns-airfoil-mesh.png` | Exported ParaView mesh screenshot |
-| `evidence/paraview/wake-flow-field.vti` | Synthetic CFD-style vector/scalar field |
-| `evidence/paraview/wake-flow-field.pvsm` | ParaView state for wake-field inspection |
-| `evidence/paraview/wake-flow-field.png` | Exported ParaView wake-field screenshot |
-| `docs/ai-sciviz-evaluation-rubric.md` | Review rubric for AI-generated ParaView/scientific visualization assets |
+Use Node.js 24 and Python 3.11. The static inspector needs no Python server.
 
-## Scope Note
-
-This repository demonstrates scientific visualization, CGNS/VTK data handling, and ParaView pipeline construction in the context of an RPI URP with Dr. Shaowu Pan. The included wake-field dataset is synthetic and should be used as a visualization/evaluation asset, not as a validated CFD solver result.
-
-## AI Visualization Evaluation
-
-The file `docs/ai-sciviz-evaluation-rubric.md` defines review criteria for AI-generated scientific visualization assets, including file validity, scalar/vector integrity, provenance, colormap use, camera reproducibility, and overclaim detection.
-
-## Reproduce ParaView Evidence
-
-Install ParaView 6.1 or newer, then run the scripts with `pvpython`:
-
-```bash
-/Applications/ParaView-6.1.0-arm64.app/Contents/bin/pvpython scripts/inspect_cgns.py
-/Applications/ParaView-6.1.0-arm64.app/Contents/bin/pvpython scripts/render_airfoil_paraview.py
-python3 scripts/generate_wake_field.py
-/Applications/ParaView-6.1.0-arm64.app/Contents/bin/pvpython scripts/render_wake_paraview.py
-/Applications/ParaView-6.1.0-arm64.app/Contents/bin/pvpython paraview-cfd-visualization-pack/scripts/generate_visuals.py
-python3 scripts/check_evidence.py
-```
-
-## Run the Web Viewer
-
-```bash
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-Backend:
+Open [localhost:3000](http://localhost:3000/). For a report without a browser, run the same measurement code on a file.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt
-uvicorn backend.app.main:app --reload --port 8001
+```sh
+npm run --silent inspect -- public/data/n0012.p2dfmt > cells.csv
+npm run --silent inspect -- tests/fixtures/fold.p2dfmt --flagged > flagged.csv
 ```
 
-The backend serves CGNS files from `public/data` by default. Set `URP_DATA_DIR` to point at another local CGNS directory.
+The second command deliberately exits with **1**. Exit codes are **0** for all regular, **1** for flagged geometry and **2** for an input error. Standard output contains CSV only. Standard error gives counts in regular, folded, degenerate and reversed order, with the majority winding and a tie indicator.
+
+| CSV column | Meaning |
+| --- | --- |
+| `i,j` | Cell column and row, starting at 1 with i varying fastest |
+| `area` | Magnitude of signed polygon area in squared coordinate units |
+| `scaled` | Minimum normalized corner Jacobian relative to the majority winding |
+| `stretch` | Longest edge divided by shortest, `Infinity` for a collapsed edge |
+| `state` | `ok`, `folded`, `degenerate` or `reversed` |
+
+## Reproduce the checks
+
+Across [six grids and 109,824 cells](docs/verification.md), every measurement agreed with the independent VTK check within 10⁻¹², relative for area and edge ratio and absolute for scaled Jacobian. The five external grids cover two smaller NACA 0012 resolutions, a cambered airfoil, a bump and a curved wall. The controlled fold is a separate test.
+
+```sh
+npm run check
+npx playwright install chromium
+npm run test:e2e
+```
+
+[GitHub Actions](https://github.com/Taz33m/URP/actions/workflows/checks.yml) also rebuilds the PLOT3D section from the checked-in CGNS and compares the full report against VTK. The [verification guide](docs/verification.md) has the commands, pinned external inputs and orientation checks.
+
+## Research background
+
+This repository began as an RPI Undergraduate Research Project with [Dr. Shaowu Pan](https://faculty.rpi.edu/shaowu-pan). The [CGNS file](public/data/n0012_449-129.cgns) contains mesh geometry with two matching spanwise planes and no flow variables. The inspector uses the x–z plane at y = 0.
+
+- **Original mesh** · [ParaView inspection log](evidence/paraview/airfoil-cgns-inspection.txt), [state](evidence/paraview/urp-cgns-airfoil-mesh.pvsm) and [render](evidence/paraview/urp-cgns-airfoil-mesh.png)
+- **Synthetic flow fields** · [Visualization pack](paraview-cfd-visualization-pack/README.md) with pressure, velocity, streamlines, vorticity and [animation](paraview-cfd-visualization-pack/outputs/airfoil_flow_animation.mp4). These fields demonstrate visualization techniques. They do not come from a CFD solve.
+- **Review criteria** · [Scientific visualization rubric](docs/ai-sciviz-evaluation-rubric.md)
+
+<details>
+<summary>Run the original 3D CGNS viewer</summary>
+
+With the Vite development server running, use a second terminal.
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --port 8001
+```
+
+Open [localhost:3000/viewer.html](http://localhost:3000/viewer.html). The local FastAPI and PyVista service reads CGNS files from `public/data` or the directory set by `URP_DATA_DIR`. The Three.js view renders the extracted surface.
+
+</details>
+
+<details>
+<summary>Regenerate the ParaView artifacts</summary>
+
+Install ParaView 6.1 and put its `pvpython` on your path. Run from the repository root.
+
+```sh
+pvpython scripts/inspect_cgns.py
+pvpython scripts/render_airfoil_paraview.py
+python3 scripts/generate_wake_field.py
+pvpython scripts/render_wake_paraview.py
+pvpython paraview-cfd-visualization-pack/scripts/generate_visuals.py
+python3 scripts/check_evidence.py
+```
+
+The final command checks that the expected files exist. The geometric checks run separately.
+
+</details>

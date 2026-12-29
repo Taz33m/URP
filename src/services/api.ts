@@ -4,7 +4,7 @@ interface CGNSResponse {
     elements: number[][];
   };
   solutions: Array<{
-    [fieldName: string]: number[];
+    [fieldName: string]: number[] | number;
     min: number;
     max: number;
   }>;

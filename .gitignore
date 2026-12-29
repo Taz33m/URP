@@ -45,3 +45,7 @@ yarn-error.log*
 /data/files/*.cgns
 evidence/**/*.log
 paraview-cfd-visualization-pack/outputs/frames/
+
+# Browser checks
+/test-results/
+/playwright-report/

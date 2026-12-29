@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
-import { Box, FormControl, FormControlLabel, Grid, InputLabel, MenuItem, Paper, Select, Checkbox, Typography } from '@mui/material';
+import { FormControl, FormControlLabel, Grid, InputLabel, MenuItem, Paper, Select, Checkbox, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 
 const ControlPanel = styled(Paper)({
@@ -16,6 +16,7 @@ const ControlPanel = styled(Paper)({
 
 const ViewerContainer = styled('div')({
   flex: 1,
+  minWidth: 0,
   height: '100vh',
   position: 'relative',
   backgroundColor: '#1a1a1a'
@@ -44,10 +45,9 @@ interface CGNSTestProps {
 
 const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [scene] = useState(new THREE.Scene());
-  const [renderer] = useState(new THREE.WebGLRenderer({ antialias: true }));
-  const [camera] = useState(new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000));
-  const [controls, setControls] = useState<OrbitControls | null>(null);
+  const [scene] = useState(() => new THREE.Scene());
+  const [camera] = useState(() => new THREE.PerspectiveCamera(75, 1, 0.1, 1000));
+  const controlsRef = useRef<OrbitControls | null>(null);
   const [dataField, setDataField] = useState<string>('');
   const [availableFields, setAvailableFields] = useState<string[]>([]);
   const [showGrid, setShowGrid] = useState(true);
@@ -62,18 +62,14 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
     if (!containerRef.current) return;
 
     // Setup renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(containerRef.current.clientWidth, containerRef.current.clientHeight);
     renderer.setClearColor(0x1a1a1a);
     renderer.setPixelRatio(window.devicePixelRatio);
     containerRef.current.appendChild(renderer.domElement);
 
     // Setup camera
-    const aspect = containerRef.current.clientWidth / containerRef.current.clientHeight;
-    const frustumSize = 100;
-    camera.left = -frustumSize * aspect;
-    camera.right = frustumSize * aspect;
-    camera.top = frustumSize;
-    camera.bottom = -frustumSize;
+    camera.aspect = containerRef.current.clientWidth / containerRef.current.clientHeight;
     camera.position.set(100, 100, 100);
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
@@ -82,7 +78,7 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
     const newControls = new OrbitControls(camera, renderer.domElement);
     newControls.enableDamping = true;
     newControls.dampingFactor = 0.05;
-    setControls(newControls);
+    controlsRef.current = newControls;
 
     // Add grid
     const grid = new THREE.GridHelper(200, 20, 0x555555, 0x282828);
@@ -102,15 +98,11 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
     directionalLight.position.set(100, 100, 100);
     scene.add(directionalLight);
 
-    animate();
-  };
-
-  const animate = () => {
-    requestAnimationFrame(animate);
-    if (controls) {
-      controls.update();
-    }
-    renderer.render(scene, camera);
+    renderer.setAnimationLoop(() => {
+      newControls.update();
+      renderer.render(scene, camera);
+    });
+    return renderer;
   };
 
   const loadCGNSData = async (filename: string) => {
@@ -190,15 +182,19 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
           bounds[5] - bounds[4]
         );
         
-        // Adjust camera to fit mesh
-        const maxDim = Math.max(size.x, size.y, size.z);
-        camera.position.set(
-          center.x + maxDim * 2,
-          center.y + maxDim * 2,
-          center.z + maxDim * 2
-        );
+        // Fit the bounding sphere to the narrower field of view. The far
+        // plane must also include the full span of a large far-field mesh.
+        const radius = size.length() / 2 || 1;
+        const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+        const angle = Math.atan(Math.tan(halfFov) * Math.min(1, camera.aspect));
+        const distance = 1.05 * radius / Math.sin(angle);
+        camera.near = radius / 100;
+        camera.far = distance * 100;
+        camera.updateProjectionMatrix();
+        camera.position.copy(center).addScalar(distance / Math.sqrt(3));
         camera.lookAt(center);
-        
+
+        const controls = controlsRef.current;
         if (controls) {
           controls.target.copy(center);
           controls.update();
@@ -225,18 +221,13 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
 
   // Initialize scene and handle cleanup
   useEffect(() => {
-    initScene();
-    
+    const renderer = initScene();
+    if (!renderer) return;
+
     // Handle window resize
     const handleResize = () => {
       if (!containerRef.current) return;
-      const aspect = containerRef.current.clientWidth / containerRef.current.clientHeight;
-      const frustumSize = 100;
-      
-      camera.left = -frustumSize * aspect;
-      camera.right = frustumSize * aspect;
-      camera.top = frustumSize;
-      camera.bottom = -frustumSize;
+      camera.aspect = containerRef.current.clientWidth / containerRef.current.clientHeight;
       camera.updateProjectionMatrix();
       
       renderer.setSize(containerRef.current.clientWidth, containerRef.current.clientHeight);
@@ -247,14 +238,12 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
     // Cleanup function
     return () => {
       window.removeEventListener('resize', handleResize);
-      if (containerRef.current && renderer.domElement) {
-        containerRef.current.removeChild(renderer.domElement);
-      }
+      renderer.setAnimationLoop(null);
+      renderer.domElement.remove();
       scene.clear();
       renderer.dispose();
-      if (controls) {
-        controls.dispose();
-      }
+      controlsRef.current?.dispose();
+      controlsRef.current = null;
     };
   }, []);
 
@@ -287,9 +276,7 @@ const CGNSTest: React.FC<CGNSTestProps> = ({ selectedFile }) => {
 
   // Handle auto-rotation
   useEffect(() => {
-    if (controls) {
-      controls.autoRotate = autoRotate;
-    }
+    if (controlsRef.current) controlsRef.current.autoRotate = autoRotate;
   }, [autoRotate]);
 
   return (
